@@ -1,46 +1,41 @@
 name: ci
+
 on:
   pull_request:
   push:
     branches: [main]
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
 env:
   CARGO_TERM_COLOR: always
+
 jobs:
-  check:
-    name: rust / fmt, clippy, test (ubuntu-latest)
+  rust:
+    # A full commit of isonomic-sdk main. Move it by hand after reading what
+    # changed in the shared workflow.
+    uses: isonomic-org/isonomic-sdk/.github/workflows/rust-ci-shared.yml@6fb5f4d921319e1748329ac5d77bd79c0d2aec6f
+    # No sibling checkouts, so no deploy keys.
+    with:
+      toolchain: "1.97"
+      # --locked keeps clippy and test on the committed Cargo.lock.
+      features: --all-features --locked
+
+  # Not part of the shared checks: every planned commitment carries a date.
+  commitments:
+    name: commitments
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master as of 2026-11-15
         with:
           toolchain: "1.97"
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - name: Test
-        run: cargo test --workspace --all-features --locked
-      - name: Commitments
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Every planned commitment carries a date
         run: cargo run --locked -p claims-check -- docs/commitments.md
-  hygiene:
-    name: rust / file sizes and names
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: Source and doc files stay under 20 KB
-        run: |
-          big=$(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json' | xargs -0 -r wc -c | awk '$2 != "total" && $1 > 20480 {print}')
-          if [ -n "$big" ]; then
-            echo "::error::files over 20480 bytes:"
-            echo "$big"
-            exit 1
-          fi
